@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GLiNER2 · ONNX Runtime · Zero-shot NER</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e4e3df;
+    --accent: #3b5bdb; --accent-ink: #ffffff; --danger: #c92a2a;
+    --radius: 10px; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141413; --panel: #1e1e1c; --ink: #ecebe7; --muted: #9a9993; --line: #33322f;
+            --accent: #7b93f5; --accent-ink: #111; --danger: #ff8787; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 20px 28px 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 20px; }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  #model { margin-left: auto; font: 12px var(--mono); color: var(--muted); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; padding: 12px 28px 28px; }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .langs button, .seg button { border: 1px solid var(--line); background: transparent; color: var(--ink); padding: 6px 12px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 13px; }
+  .langs button.on, .seg button.on { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+  textarea { width: 100%; min-height: 190px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; padding: 12px; font: inherit; background: var(--bg); color: var(--ink); margin-top: 12px; }
+  textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .labels { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); min-height: 46px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 13px; border: 1px solid; }
+  .chip small { opacity: .7; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip button { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 5px; opacity: .6; }
+  .chip button:hover { opacity: 1; }
+  .labels input { flex: 1; min-width: 180px; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 4px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+  .controls { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; margin-top: 16px; }
+  label.slider { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+  label.slider input { flex: 1; accent-color: var(--accent); }
+  label.slider output { font: 13px var(--mono); color: var(--ink); width: 3.2em; }
+  .go { background: var(--accent); color: var(--accent-ink); border: 0; padding: 10px 22px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
+  .go:disabled { opacity: .55; cursor: progress; }
+  .result { font-size: 16px; line-height: 2.1; white-space: pre-wrap; word-wrap: break-word; min-height: 120px; }
+  mark { border-radius: 5px; padding: 2px 4px; color: inherit; border-bottom: 2px solid; }
+  mark sub { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; margin-left: 4px; vertical-align: 1px; opacity: .85; }
+  .empty { color: var(--muted); font-style: italic; }
+  .error { color: var(--danger); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 4px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  td.num { font-family: var(--mono); text-align: right; white-space: nowrap; }
+  .bar { height: 6px; border-radius: 3px; background: var(--line); width: 80px; display: inline-block; vertical-align: middle; margin-right: 8px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+  .stats { display: flex; gap: 18px; flex-wrap: wrap; font: 12px var(--mono); color: var(--muted); margin-top: 12px; }
+  .stats b { color: var(--ink); font-weight: 600; }
+  .out-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .out-head h2 { margin: 0; }
+  details { margin-top: 18px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  pre { font: 12px/1.5 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow: auto; max-height: 300px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>GLiNER2 zero-shot NER</h1>
+  <span class="sub">Rust · ort (ONNX Runtime) · entity types are whatever you type, in any language</span>
+  <span id="model">loading model info…</span>
+</header>
+
+<main>
+  <section>
+    <h2>Input</h2>
+    <div class="row langs" id="langs"></div>
+    <textarea id="text" spellcheck="false"></textarea>
+
+    <h2 style="margin-top:16px">Entity types</h2>
+    <div class="row seg" id="labelLang" style="margin-bottom:8px">
+      <button data-v="native" class="on">Labels in text language</button>
+      <button data-v="en">Labels in English</button>
+    </div>
+    <div class="labels" id="labels">
+      <input id="labelInput" placeholder="Add a type and press Enter, e.g. drug or drug: a medication name">
+    </div>
+    <p class="hint">Use <code>name: description</code> to steer the model. Backspace in an empty field removes the last type.</p>
+
+    <div class="controls">
+      <label class="slider">Threshold
+        <input type="range" id="threshold" min="0.05" max="0.95" step="0.05" value="0.5">
+        <output id="thresholdOut">0.50</output>
+      </label>
+      <button class="go" id="go">Extract <span style="opacity:.7;font-weight:400">⌘↵</span></button>
+    </div>
+    <div class="row seg" style="margin-top:12px" id="mode">
+      <button data-v="flat" class="on">One label per span</button>
+      <button data-v="nested">Allow overlapping labels</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="out-head">
+      <h2>Entities</h2>
+      <span id="count" class="hint" style="margin:0"></span>
+    </div>
+    <div class="result" id="result"><span class="empty">Run an extraction to see highlighted entities.</span></div>
+    <div class="stats" id="stats"></div>
+    <table id="table" hidden>
+      <thead><tr><th>Type</th><th>Text</th><th>Score</th><th class="num">Chars</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <details>
+      <summary>Raw JSON response</summary>
+      <pre id="raw">–</pre>
+    </details>
+    <details id="fragDetails">
+      <summary>ONNX fragment chain</summary>
+      <pre id="frags">–</pre>
+    </details>
+  </section>
+</main>
+
+<script>
+const SAMPLES = {
+  en: {
+    name: "English",
+    text: "Apple CEO Tim Cook met European Commission President Ursula von der Leyen in Brussels on March 3, 2025 to discuss the Digital Markets Act. After the meeting, Apple shares rose 2% to $187 on the NASDAQ, while Microsoft announced a new data centre in Dublin.",
+    native: ["person", "organization", "city", "date", "law", "money", "job title", "stock exchange"],
+  },
+  ru: {
+    name: "Русский",
+    text: "Президент Казахстана Касым-Жомарт Токаев провёл переговоры с Владимиром Путиным в Москве 9 мая 2025 года. Стороны обсудили строительство первой казахстанской АЭС компанией «Росатом» стоимостью 12 миллиардов долларов. Позже Токаев посетил Санкт-Петербургский государственный университет.",
+    native: ["человек", "организация", "город", "страна", "дата", "денежная сумма", "должность"],
+    en: ["person", "organization", "city", "country", "date", "money", "job title"],
+  },
+  az: {
+    name: "Azərbaycanca",
+    text: "Azərbaycan Prezidenti İlham Əliyev 2024-cü ilin noyabrında Bakıda keçirilən COP29 konfransının açılışında çıxış etdi. Tədbirdə BMT-nin Baş katibi António Guterres və SOCAR-ın prezidenti Rövşən Nəcəf iştirak edirdi. Konfrans Bakı Olimpiya Stadionunda təşkil olunmuşdu.",
+    native: ["şəxs", "təşkilat", "şəhər", "ölkə", "tarix", "tədbir", "vəzifə", "məkan"],
+    en: ["person", "organization", "city", "country", "date", "event", "job title", "venue"],
+  },
+  tr: {
+    name: "Türkçe",
+    text: "Türk Hava Yolları, 15 Ocak 2025'te İstanbul Havalimanı'nda yeni Airbus A350 uçağını tanıttı. Törene Ulaştırma ve Altyapı Bakanı Abdulkadir Uraloğlu ile THY Yönetim Kurulu Başkanı Ahmet Bolat katıldı. Şirket, yıl sonuna kadar 25 milyar dolar gelir hedefliyor.",
+    native: ["kişi", "kuruluş", "şehir", "yer", "tarih", "uçak modeli", "unvan", "para miktarı"],
+    en: ["person", "organization", "city", "location", "date", "aircraft model", "job title", "money"],
+  },
+};
+
+// Colour pairs (background tint, border) readable in light and dark themes.
+const PALETTE = [
+  ["#4c6ef5", "rgba(76,110,245,.16)"], ["#e8590c", "rgba(232,89,12,.16)"], ["#2b8a3e", "rgba(43,138,62,.16)"],
+  ["#ae3ec9", "rgba(174,62,201,.16)"], ["#1098ad", "rgba(16,152,173,.16)"], ["#e03131", "rgba(224,49,49,.14)"],
+  ["#f08c00", "rgba(240,140,0,.18)"], ["#5c940d", "rgba(92,148,13,.16)"], ["#d6336c", "rgba(214,51,108,.14)"],
+  ["#495057", "rgba(73,80,87,.16)"],
+];
+
+const $ = (id) => document.getElementById(id);
+let lang = "en", labelLang = "native", labels = [];
+
+function colorOf(name) {
+  const i = labels.findIndex((l) => l.split(":")[0].trim() === name);
+  return PALETTE[(i < 0 ? 0 : i) % PALETTE.length];
+}
+
+function renderLabels() {
+  const box = $("labels"), input = $("labelInput");
+  box.querySelectorAll(".chip").forEach((c) => c.remove());
+  labels.forEach((raw, i) => {
+    const [name, ...rest] = raw.split(":");
+    const desc = rest.join(":").trim();
+    const [fg, bg] = PALETTE[i % PALETTE.length];
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.style.cssText = `background:${bg};border-color:${fg}`;
+    chip.innerHTML = `<span></span>${desc ? "<small></small>" : ""}<button title="Remove">×</button>`;
+    chip.firstChild.textContent = name.trim();
+    if (desc) chip.querySelector("small").textContent = "· " + desc;
+    chip.querySelector("button").onclick = () => { labels.splice(i, 1); renderLabels(); };
+    box.insertBefore(chip, input);
+  });
+}
+
+function selectLang(code) {
+  lang = code;
+  document.querySelectorAll("#langs button").forEach((b) => b.classList.toggle("on", b.dataset.v === code));
+  $("text").value = SAMPLES[code].text;
+  loadLabels();
+}
+
+function loadLabels() {
+  const s = SAMPLES[lang];
+  labels = [...(labelLang === "en" && s.en ? s.en : s.native)];
+  renderLabels();
+}
+
+function segmented(id, onPick) {
+  $(id).querySelectorAll("button").forEach((b) => b.onclick = () => {
+    $(id).querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+    onPick(b.dataset.v);
+  });
+}
+
+// Picks a non-overlapping subset for inline highlighting (highest score wins).
+function layout(entities) {
+  const kept = [];
+  [...entities].sort((a, b) => b.score - a.score).forEach((e) => {
+    if (!kept.some((k) => e.char_start < k.char_end && k.char_start < e.char_end)) kept.push(e);
+  });
+  return kept.sort((a, b) => a.char_start - b.char_start);
+}
+
+function renderResult(text, data) {
+  const chars = Array.from(text); // server offsets count Unicode scalar values
+  const out = $("result");
+  out.textContent = "";
+  let pos = 0;
+  for (const e of layout(data.entities)) {
+    out.append(chars.slice(pos, e.char_start).join(""));
+    const [fg, bg] = colorOf(e.label);
+    const m = document.createElement("mark");
+    m.style.cssText = `background:${bg};border-color:${fg}`;
+    m.title = `${e.label} · ${e.score.toFixed(3)}`;
+    m.textContent = chars.slice(e.char_start, e.char_end).join("");
+    const tag = document.createElement("sub");
+    tag.style.color = fg;
+    tag.textContent = e.label;
+    m.append(tag);
+    out.append(m);
+    pos = e.char_end;
+  }
+  out.append(chars.slice(pos).join(""));
+  if (!data.entities.length) out.innerHTML = '<span class="empty">No entities above the threshold.</span>';
+
+  const tbody = $("table").querySelector("tbody");
+  tbody.textContent = "";
+  for (const e of data.entities) {
+    const [fg] = colorOf(e.label);
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td><span class="dot" style="background:${fg}"></span><span></span></td><td></td>
+      <td><span class="bar"><i style="width:${(e.score * 100).toFixed(1)}%"></i></span><span style="font-family:var(--mono)">${e.score.toFixed(3)}</span></td>
+      <td class="num">${e.char_start}–${e.char_end}</td>`;
+    tr.children[0].lastChild.textContent = e.label;
+    tr.children[1].textContent = e.text;
+    tbody.append(tr);
+  }
+  $("table").hidden = !data.entities.length;
+  $("count").textContent = `${data.entities.length} found`;
+
+  const t = data.timings;
+  $("stats").innerHTML =
+    `<span>total <b>${t.total_ms.toFixed(0)} ms</b></span><span>inference <b>${t.inference_ms.toFixed(0)} ms</b></span>` +
+    `<span>words <b>${t.words}</b></span><span>tokens <b>${t.tokens}</b></span><span>windows <b>${t.windows}</b></span>`;
+  $("raw").textContent = JSON.stringify(data, null, 2);
+}
+
+async function extract() {
+  const pending = $("labelInput").value.trim();
+  if (pending) { labels.push(pending); $("labelInput").value = ""; renderLabels(); }
+  const text = $("text").value;
+  const go = $("go");
+  go.disabled = true;
+  $("count").textContent = "running…";
+  try {
+    const res = await fetch("/api/extract", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        text, labels,
+        threshold: parseFloat($("threshold").value),
+        flat_ner: document.querySelector("#mode .on").dataset.v === "flat",
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    renderResult(text, data);
+  } catch (err) {
+    $("result").innerHTML = "";
+    const span = document.createElement("span");
+    span.className = "error";
+    span.textContent = "Error: " + err.message;
+    $("result").append(span);
+    $("count").textContent = "";
+  } finally {
+    go.disabled = false;
+  }
+}
+
+// ── wiring ──
+for (const [code, s] of Object.entries(SAMPLES)) {
+  const b = document.createElement("button");
+  b.textContent = s.name;
+  b.dataset.v = code;
+  b.onclick = () => selectLang(code);
+  $("langs").append(b);
+}
+segmented("labelLang", (v) => { labelLang = v; loadLabels(); });
+segmented("mode", () => {});
+$("labelInput").addEventListener("keydown", (e) => {
+  const v = e.target.value.trim();
+  if ((e.key === "Enter" || e.key === ",") && v) {
+    e.preventDefault();
+    if (!labels.includes(v)) labels.push(v);
+    e.target.value = "";
+    renderLabels();
+  } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+    extract();
+  } else if (e.key === "Backspace" && !e.target.value && labels.length) {
+    labels.pop();
+    renderLabels();
+  }
+});
+$("labels").onclick = (e) => { if (e.target.id === "labels") $("labelInput").focus(); };
+$("threshold").oninput = (e) => $("thresholdOut").textContent = parseFloat(e.target.value).toFixed(2);
+$("go").onclick = extract;
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); extract(); } });
+
+fetch("/api/info").then((r) => r.json()).then((info) => {
+  $("model").textContent = `${info.model_dir.split("/").slice(-2).join("/")} · hidden ${info.hidden_size} · max span ${info.max_width} words · ${info.execution_provider}`;
+  $("frags").textContent = info.fragments.map((f) =>
+    `${f.name}\n  in : ${f.inputs.join("\n       ")}\n  out: ${f.outputs.join("\n       ")}`).join("\n\n");
+}).catch(() => $("model").textContent = "model info unavailable");
+
+selectLang("en");
+</script>
+</body>
+</html>
